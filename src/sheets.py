@@ -1,16 +1,13 @@
 """Google Sheets data retrieval."""
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional
 
 from google.oauth2.service_account import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
 from src.config import GoogleSheetsConfig
-
-if TYPE_CHECKING:
-    from googleapiclient.discovery import Resource
 
 
 @dataclass(frozen=True)

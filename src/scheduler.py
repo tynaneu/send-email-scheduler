@@ -116,10 +116,17 @@ class ScenarioScheduler:
 
         Returns:
             List of sheet names.
+
+        Raises:
+            Exception: If retrieval fails.
         """
         from src.sheets import get_conversation_sheets_list
 
-        return get_conversation_sheets_list(self.sheets_service, sheet_id)
+        try:
+            return get_conversation_sheets_list(self.sheets_service, sheet_id)
+        except Exception as e:
+            logger.error(f"Failed to retrieve conversation sheets from {sheet_id}: {e}")
+            raise
 
     def _process_conversation_sheet(self, scenario: Scenario, sheet_name: str) -> None:
         """Process a single conversation sheet.
