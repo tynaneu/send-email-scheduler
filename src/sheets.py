@@ -145,7 +145,7 @@ def get_conversation_sheet(
 
 
 def get_conversation_sheets_list(service: Any, sheet_id: str) -> list[str]:
-    """Get list of conversation sheet names from the Conversations tab.
+    """Get list of conversation sheet names from the 'Seznam' tab.
 
     Args:
         service: Google Sheets API service.
@@ -157,7 +157,7 @@ def get_conversation_sheets_list(service: Any, sheet_id: str) -> list[str]:
     Raises:
         Exception: If API call fails.
     """
-    range_name = "Conversations!A:B"
+    range_name = "Seznam!A:B"
 
     result = (
         service.spreadsheets()
@@ -170,6 +170,13 @@ def get_conversation_sheets_list(service: Any, sheet_id: str) -> list[str]:
     if not values:
         raise ValueError("No data found in Conversations sheet")
 
-    # Skip header row and extract sheet names
-    sheet_names = [row[0].strip() for row in values[1:] if row]
+    # Skip header row and extract non-empty sheet names
+    sheet_names: list[str] = []
+    for row in values[1:]:
+        if not row:
+            continue
+        name = row[0].strip()
+        if name:
+            sheet_names.append(name)
+
     return sheet_names
