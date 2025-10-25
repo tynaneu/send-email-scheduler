@@ -1,0 +1,40 @@
+# Define the single, consistent email address that will receive all emails
+target_recipient_address: "the.account.to.be.simulated@yourdomain.com"
+
+# Define a list of scenarios to process, each with its own sheet and scheduling delay
+scenarios:
+  - name: "Scenario_A_Initial_Contact"
+    sheet_id: "SHEET_ID_FOR_SCENARIO_A"
+    initial_delay_seconds: 60  # Wait 1 minute before starting this scenario
+  - name: "Scenario_B_Client_Followup"
+    sheet_id: "SHEET_ID_FOR_SCENARIO_B"
+    initial_delay_seconds: 1800  # Wait 30 minutes before starting this scenario
+  - name: "Scenario_C_Escalation"
+    sheet_id: "SHEET_ID_FOR_SCENARIO_C"
+    initial_delay_seconds: 7200  # Wait 2 hours before starting this scenario
+
+# Define sender accounts and map to environment variables for authentication
+email_accounts:
+  me:
+    address: "my.address@mycompany.com"
+    password_env_var: "ME_SMTP_PASSWORD"
+    smtp_server: "smtp.mycompany.com"
+    smtp_port: 587
+  client_1:
+    address: "client1@otherdomain.com"
+    password_env_var: "CLIENT1_PASS"
+    smtp_server: "smtp.otherdomain.com"
+    smtp_port: 587
+
+# Timing and Flow Control Settings
+timing:
+  default_delay_seconds: 5
+  batch_size: 10
+  pause_after_batch_seconds: 60
+
+# Google Sheets API configuration
+google_sheets:
+  # Set to true if using OAuth, false if using API key
+  use_oauth: false
+  # API key (if not using OAuth)
+  api_key: "YOUR_API_KEY_HERE"
