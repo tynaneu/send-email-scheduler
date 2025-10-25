@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+import ssl
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +12,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from src.auth import _attach_file, create_smtp_connection, send_email
-from src.config import EmailAccount
+from src.config import EmailAccount, SMTPTransport
 
 
 class DummySMTP:
@@ -21,6 +22,7 @@ class DummySMTP:
         self.server = server
         self.port = port
         self.started_tls = False
+        self.tls_context: ssl.SSLContext | None = None
         self.login_args: tuple[str, str] | None = None
         self.sent_messages: list = []
 
@@ -30,8 +32,9 @@ class DummySMTP:
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
         return None
 
-    def starttls(self) -> None:
+    def starttls(self, *, context: ssl.SSLContext | None = None) -> None:
         self.started_tls = True
+        self.tls_context = context
 
     def login(self, address: str, password: str) -> None:
         self.login_args = (address, password)
@@ -59,6 +62,7 @@ def test_create_smtp_connection_reads_password(smtp_account: EmailAccount) -> No
     assert conn.server == "smtp.example.com"
     assert conn.port == 587
     assert conn.address == "sender@example.com"
+    assert conn.transport == SMTPTransport.STARTTLS
 
 
 def test_send_email_sends_message_with_threading_headers(
@@ -86,6 +90,7 @@ def test_send_email_sends_message_with_threading_headers(
 
     assert message_id == "<12345." + str(id(dummy_smtp.sent_messages[0])) + "@example.com>"
     assert dummy_smtp.started_tls is True
+    assert isinstance(dummy_smtp.tls_context, ssl.SSLContext)
     assert dummy_smtp.login_args == ("sender@example.com", "secret")
     assert dummy_smtp.sent_messages[0]["In-Reply-To"] == "<parent@example.com>"
     assert dummy_smtp.sent_messages[0]["References"] == "<root@example.com>"
@@ -107,3 +112,54 @@ def test_attach_file_adds_part(tmp_path: Path) -> None:
     _attach_file(msg, str(file_path))
 
     assert msg.attach.called is True
+
+
+def test_send_email_uses_smtp_ssl_when_requested(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    account = EmailAccount(
+        address="sender@example.com",
+        password_env_var="SSL_PASS",
+        smtp_server="smtp.example.com",
+        smtp_port=465,
+        transport=SMTPTransport.SSL,
+    )
+    monkeypatch.setenv("SSL_PASS", "secret")
+
+    sent: dict[str, object] = {}
+
+    class DummySMTPSSL:
+        def __init__(self, server: str, port: int, *, context: ssl.SSLContext) -> None:
+            sent.update({"server": server, "port": port, "context": context})
+
+        def __enter__(self) -> "DummySMTPSSL":
+            return self
+
+        def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+            return None
+
+        def login(self, address: str, password: str) -> None:
+            sent.update({"login": (address, password)})
+
+        def send_message(self, msg) -> None:  # type: ignore[no-untyped-def]
+            sent.update({"message": msg})
+
+    monkeypatch.setattr("smtplib.SMTP_SSL", DummySMTPSSL)
+    monkeypatch.setattr(time, "time", lambda: 999)
+    monkeypatch.setattr(socket, "getfqdn", lambda: "example.com")
+
+    conn = create_smtp_connection(account)
+
+    message_id = send_email(
+        conn,
+        to_address="recipient@example.com",
+        subject="Subject",
+        body="Body",
+    )
+
+    assert message_id.startswith("<999.")
+    assert sent["server"] == "smtp.example.com"
+    assert sent["port"] == 465
+    assert isinstance(sent["context"], ssl.SSLContext)
+    assert sent["login"] == ("sender@example.com", "secret")
+    assert "message" in sent

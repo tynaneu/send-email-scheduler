@@ -5,7 +5,7 @@ import tempfile
 
 import pytest
 
-from src.config import EmailAccount, Scenario, load_config
+from src.config import EmailAccount, SMTPTransport, Scenario, load_config
 
 
 class TestLoadConfig:
@@ -47,6 +47,8 @@ google_sheets:
                 assert config.scenarios[0].name == "Scenario_A"
                 assert len(config.email_accounts) == 1
                 assert "me" in config.email_accounts
+                account = config.email_accounts["me"]
+                assert account.transport == SMTPTransport.STARTTLS
                 assert config.timing.batch_size == 10
             finally:
                 os.unlink(f.name)

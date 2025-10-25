@@ -2,9 +2,17 @@
 
 import os
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 import yaml
+
+
+class SMTPTransport(str, Enum):
+    """Supported SMTP transport modes."""
+
+    STARTTLS = "starttls"
+    SSL = "ssl"
 
 
 @dataclass(frozen=True)
@@ -15,6 +23,7 @@ class EmailAccount:
     password_env_var: str
     smtp_server: str
     smtp_port: int
+    transport: SMTPTransport = SMTPTransport.STARTTLS
 
 
 @dataclass(frozen=True)
@@ -98,15 +107,24 @@ def load_config(config_path: str | Path = "config.yaml") -> Config:
 
     # Load email accounts
     accounts_data = data.get("email_accounts", {})
-    email_accounts = {
-        account_id: EmailAccount(
+    email_accounts: dict[str, EmailAccount] = {}
+    for account_id, account in accounts_data.items():
+        transport_value = account.get("transport", SMTPTransport.STARTTLS.value)
+        try:
+            transport = SMTPTransport(transport_value)
+        except ValueError as exc:
+            raise ValueError(
+                f"Invalid SMTP transport '{transport_value}' for account '{account_id}'. "
+                f"Supported values: {[mode.value for mode in SMTPTransport]}"
+            ) from exc
+
+        email_accounts[account_id] = EmailAccount(
             address=account["address"],
             password_env_var=account["password_env_var"],
             smtp_server=account["smtp_server"],
             smtp_port=account.get("smtp_port", 587),
+            transport=transport,
         )
-        for account_id, account in accounts_data.items()
-    }
 
     if not email_accounts:
         raise ValueError("At least one email account is required")

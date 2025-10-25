@@ -1,6 +1,7 @@
 """Authentication and SMTP setup."""
 
 import smtplib
+import ssl
 from dataclasses import dataclass
 from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
@@ -8,7 +9,7 @@ from email.mime.text import MIMEText
 from email.utils import formatdate
 from typing import Optional
 
-from src.config import EmailAccount, get_account_password
+from src.config import EmailAccount, SMTPTransport, get_account_password
 
 
 @dataclass(frozen=True)
@@ -19,6 +20,7 @@ class SMTPConnection:
     port: int
     address: str
     password: str
+    transport: SMTPTransport
 
 
 def create_smtp_connection(account: EmailAccount) -> SMTPConnection:
@@ -39,6 +41,7 @@ def create_smtp_connection(account: EmailAccount) -> SMTPConnection:
         port=account.smtp_port,
         address=account.address,
         password=password,
+        transport=account.transport,
     )
 
 
@@ -96,11 +99,19 @@ def send_email(
         for file_path in attachments:
             _attach_file(msg, file_path)
 
-    # Send email
-    with smtplib.SMTP(smtp_conn.server, smtp_conn.port) as server:
-        server.starttls()
-        server.login(smtp_conn.address, smtp_conn.password)
-        server.send_message(msg)
+    context = ssl.create_default_context()
+
+    if smtp_conn.transport == SMTPTransport.SSL:
+        with smtplib.SMTP_SSL(
+            smtp_conn.server, smtp_conn.port, context=context
+        ) as server:
+            server.login(smtp_conn.address, smtp_conn.password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(smtp_conn.server, smtp_conn.port) as server:
+            server.starttls(context=context)
+            server.login(smtp_conn.address, smtp_conn.password)
+            server.send_message(msg)
 
     return message_id
 
