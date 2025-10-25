@@ -1,6 +1,7 @@
 """Main entry point for the email conversation simulator."""
 
 import logging
+import os
 import sys
 from pathlib import Path
 
@@ -15,6 +16,37 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+def _load_env_file(base_dir: Path) -> None:
+    """Load environment variables from a .env file if present."""
+    env_path = (base_dir.parent / ".env").resolve()
+    if not env_path.exists():
+        logger.debug("No .env file found at %s", env_path)
+        return
+
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if "=" not in stripped:
+            logger.warning("Skipping malformed .env line: %s", stripped)
+            continue
+        key, value = stripped.split("=", 1)
+        key = key.strip()
+        value = value.strip()
+        if not key:
+            logger.warning("Skipping .env entry with empty key: %s", stripped)
+            continue
+        if key not in os.environ:
+            os.environ[key] = value
+        else:
+            logger.debug("Environment variable %s already set; keeping existing value", key)
+
+
+def _resolve_config_path(base_dir: Path) -> Path:
+    """Return the absolute path to the config.yaml located at project root."""
+    return (base_dir.parent / "config.yaml").resolve()
+
+
 def main() -> int:
     """Main entry point.
 
@@ -22,8 +54,10 @@ def main() -> int:
         Exit code (0 for success, 1 for failure).
     """
     try:
-        # Load configuration
-        config_path = Path("config.yaml")
+        # Load configuration relative to this file for stability
+        module_dir = Path(__file__).resolve().parent
+        _load_env_file(module_dir)
+        config_path = _resolve_config_path(module_dir)
         if not config_path.exists():
             logger.error(
                 f"Configuration file not found: {config_path}. "
